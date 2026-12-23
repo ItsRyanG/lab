@@ -13,9 +13,9 @@ variable "node_name" {
   type        = string
 }
 
-variable "image_id" {
-  description = "ID of a downloaded 'import' disk image (<datastore>:import/<file>)."
-  type        = string
+variable "template_vm_id" {
+  description = "VM ID of the template to clone."
+  type        = number
 }
 
 variable "datastore" {
@@ -51,7 +51,7 @@ variable "ssh_public_keys" {
 variable "username" {
   description = "Default user created by cloud-init. Key-only: no password is set."
   type        = string
-  default     = "debian"
+  default     = "rocky"
 }
 
 variable "cores" {
@@ -91,7 +91,7 @@ variable "start_on_boot" {
 }
 
 variable "agent_enabled" {
-  description = "Wait for the QEMU guest agent. The Debian cloud image does not ship it, so leave this off until it is installed."
+  description = "Wait for the QEMU guest agent, which the template installs."
   type        = bool
-  default     = false
+  default     = true
 }

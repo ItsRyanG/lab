@@ -6,11 +6,18 @@ resource "proxmox_virtual_environment_vm" "this" {
 
   started         = var.started
   on_boot         = var.start_on_boot
-  stop_on_destroy = true # no guest agent, so ask Proxmox to power off rather than wait
+  stop_on_destroy = true # destroying anyway: power off rather than wait for a clean shutdown
+
+  clone {
+    vm_id        = var.template_vm_id
+    node_name    = var.node_name
+    datastore_id = var.datastore
+    full         = true
+  }
 
   cpu {
     cores = var.cores
-    type  = "x86-64-v2-AES"
+    type  = "x86-64-v3" # the Rocky Linux 10 baseline
   }
 
   memory {
@@ -25,7 +32,6 @@ resource "proxmox_virtual_environment_vm" "this" {
 
   disk {
     datastore_id = var.datastore
-    import_from  = var.image_id
     interface    = "scsi0"
     size         = var.disk_size_gb
     iothread     = true
@@ -40,11 +46,12 @@ resource "proxmox_virtual_environment_vm" "this" {
     type = "l26"
   }
 
-  # Debian cloud images log to the serial console.
+  # The Rocky cloud image logs to the serial console.
   serial_device {}
 
   initialization {
     datastore_id = var.datastore
+    interface    = "ide0" # where Packer leaves the template's cloud-init drive
 
     dns {
       servers = var.dns_servers
@@ -61,11 +68,5 @@ resource "proxmox_virtual_environment_vm" "this" {
       username = var.username
       keys     = var.ssh_public_keys
     }
-  }
-
-  lifecycle {
-    # The disk is cloned from the image once. A newer pinned image must not
-    # destroy and rebuild a VM that is already running.
-    ignore_changes = [disk[0].import_from]
   }
 }

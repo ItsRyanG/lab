@@ -5,7 +5,7 @@ module "vm" {
   name            = each.key
   vm_id           = each.value.vm_id
   node_name       = var.node_name
-  image_id        = proxmox_download_file.debian.id
+  template_vm_id  = var.template_vm_id
   datastore       = var.vm_datastore
   bridge          = var.bridge
   ip_address      = each.value.ip_address

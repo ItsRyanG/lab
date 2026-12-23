@@ -29,12 +29,17 @@ The script:
 The token never appears in your terminal or on disk. Run the script again to
 rotate it.
 
-## 2. Push and approve
+## 2. Push, approve, build
 
 Any change under `tofu/` pushed to `main` starts `tofu-apply`, which then waits
 for your approval on the Actions run page before it touches Proxmox. You can
 also start it by hand from the Actions tab (`workflow_dispatch`). With an empty
-inventory it only downloads the Debian image.
+inventory it only downloads the Rocky image and creates the stopped base VM.
+
+Then `packer-build` (triggered by changes under `packer/`, or by hand) clones
+that base VM, provisions it and converts it to the template. It waits for
+approval in the same way. VMs can be added to the inventory once the template
+exists; see [template.md](template.md).
 
 ## Working from a workstation
 
@@ -52,9 +57,9 @@ tofu -chdir=tofu init && tofu -chdir=tofu plan
 
 ## Known limits
 
-- **No guest agent.** The Debian cloud image does not include
-  `qemu-guest-agent`, and installing it through cloud-init needs snippet
-  uploads, which the provider only does over SSH. VMs therefore use static
-  addresses and `agent_enabled = false`.
+- **Static addresses.** No DHCP serves the VM network, so every VM, and the
+  Packer build VM, gets a fixed address through cloud-init.
+- **Rocky 10 needs an x86-64-v3 CPU.** The VM CPU type is `x86-64-v3`; a host
+  without AVX2 cannot run these VMs.
 - **Self-signed certificate.** The workflow sets `PROXMOX_VE_INSECURE` until
   the host has a trusted certificate.
