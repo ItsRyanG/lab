@@ -3,19 +3,22 @@
 #
 #   PVE_HOST=<address> scripts/bootstrap-proxmox.sh
 #
-# Needs root SSH to the host and kubectl access to the cluster. It:
+# Needs root SSH to the host and an authenticated `gh` with admin on the repo
+# (plus `jq`). It:
 #   1. enables the 'import' content type on the image datastore,
 #   2. creates a least-privilege role, user and API token for OpenTofu,
-#   3. stores the token in the cluster as Secret arc-runners/proxmox-api.
+#   3. creates the "proxmox" GitHub environment, limited to main and gated on
+#      a reviewer, and stores the endpoint and token there as secrets.
 #
-# The token is piped straight into kubectl and never printed or written to
-# disk. Re-running rotates it.
+# Environment secrets reach only jobs that name the environment, so a stray
+# workflow on the self-hosted runner never sees them. The token is piped
+# straight into `gh` and never printed or written to disk. Re-running rotates it.
 set -euo pipefail
 
 : "${PVE_HOST:?set PVE_HOST to the Proxmox address}"
 IMAGE_DATASTORE="${IMAGE_DATASTORE:-local}"
-NAMESPACE="${NAMESPACE:-arc-runners}"
-SECRET="${SECRET:-proxmox-api}"
+ENVIRONMENT="${ENVIRONMENT:-proxmox}"
+REPO="${REPO:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 PVE_USER="tofu@pve"
 TOKEN_ID="ci"
 ROLE="OpenTofu"
@@ -56,18 +59,26 @@ pveum user list --output-format json | grep -q "\"userid\":\"${user}\"" \
 pveum aclmod / --users "$user" --roles "$role"
 REMOTE
 
-echo "Issuing token and storing it as ${NAMESPACE}/${SECRET}"
+echo "Creating GitHub environment ${ENVIRONMENT} on ${REPO}"
+reviewer_id="$(gh api user --jq .id)"
+gh api -X PUT "repos/${REPO}/environments/${ENVIRONMENT}" --input - >/dev/null <<JSON
+{"reviewers": [{"type": "User", "id": ${reviewer_id}}],
+ "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+JSON
+# Only main may deploy. A 422 here means the policy already exists.
+gh api -X POST "repos/${REPO}/environments/${ENVIRONMENT}/deployment-branch-policies" \
+  -f name=main -f type=branch >/dev/null 2>&1 || true
+
+echo "Issuing token and storing it as ${ENVIRONMENT} environment secrets"
 pve pveum user token remove "$PVE_USER" "$TOKEN_ID" >/dev/null 2>&1 || true
 pve pveum user token add "$PVE_USER" "$TOKEN_ID" --privsep 1 --output-format json \
   | jq -j '"\(.["full-tokenid"])=\(.value)"' \
-  | kubectl create secret generic "$SECRET" --namespace "$NAMESPACE" \
-      --from-file=api-token=/dev/stdin \
-      --from-literal=endpoint="https://${PVE_HOST}:8006/" \
-      --dry-run=client -o yaml \
-  | kubectl apply -f - >/dev/null
+  | gh secret set PROXMOX_VE_API_TOKEN --env "$ENVIRONMENT" --repo "$REPO"
+printf '%s' "https://${PVE_HOST}:8006/" \
+  | gh secret set PROXMOX_VE_ENDPOINT --env "$ENVIRONMENT" --repo "$REPO"
 
 # A privilege-separated token needs its own ACL, which can only be set once
 # the token exists.
 pve pveum aclmod / --tokens "${PVE_USER}!${TOKEN_ID}" --roles "$ROLE"
 
-echo "Done. Secret ${NAMESPACE}/${SECRET} updated."
+echo "Done. Environment ${ENVIRONMENT} on ${REPO} updated."
