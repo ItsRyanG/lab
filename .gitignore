@@ -1,5 +1,15 @@
-terraform/proxmox/
-kubernetes/
-ansible/inventory/
-ansible/ansible.cfg
-ansible/ansible.log
+# OpenTofu / Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Secrets live in the cluster, never here
+*.tfvars.secret
+.env
