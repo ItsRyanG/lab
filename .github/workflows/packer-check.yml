@@ -1,0 +1,36 @@
+# Static checks for the Packer template. Runs on GitHub-hosted runners with no
+# credentials and no network path to the lab, so it is safe for fork PRs.
+name: packer-check
+
+on:
+  pull_request:
+    paths: ["packer/**", ".github/workflows/packer-*.yml"]
+  push:
+    branches-ignore: [main]
+    paths: ["packer/**", ".github/workflows/packer-*.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packer
+    env:
+      # Placeholders so validate can resolve the credential variables.
+      PKR_VAR_proxmox_url: https://pve.invalid:8006/api2/json
+      PKR_VAR_proxmox_username: placeholder@pve!placeholder
+      PKR_VAR_proxmox_token: placeholder
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
+        with:
+          version: 1.16.3
+      - run: packer fmt -check -recursive .
+      - run: packer init .
+      - run: packer validate .
+      - run: shellcheck scripts/*.sh
