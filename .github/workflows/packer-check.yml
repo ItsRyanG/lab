@@ -32,5 +32,8 @@ jobs:
           version: 1.16.3
       - run: packer fmt -check -recursive .
       - run: packer init .
+        env:
+          # Hosted runners share IPs, so anonymous plugin lookups get rate limited.
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
       - run: packer validate .
       - run: shellcheck scripts/*.sh
