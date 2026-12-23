@@ -56,11 +56,15 @@ build {
       "NODE_EXPORTER_VERSION=${var.node_exporter_version}",
       "NODE_EXPORTER_SHA256=${var.node_exporter_sha256}",
       "NODE_EXPORTER_ALLOWED_CIDR=${var.node_exporter_allowed_cidr}",
+      "CROWDSEC_VERSION=${var.crowdsec_version}",
+      "CROWDSEC_BOUNCER_VERSION=${var.crowdsec_bouncer_version}",
+      "CROWDSEC_LAPI_URL=${var.crowdsec_lapi_url}",
     ]
     scripts = [
       "${path.root}/scripts/01-packages.sh",
       "${path.root}/scripts/02-node-exporter.sh",
       "${path.root}/scripts/03-harden.sh",
+      "${path.root}/scripts/04-crowdsec.sh",
       "${path.root}/scripts/99-cleanup.sh",
     ]
   }

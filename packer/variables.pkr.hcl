@@ -93,3 +93,18 @@ variable "node_exporter_allowed_cidr" {
   type        = string
   description = "The only network firewalld lets reach node_exporter (:9100): the cluster nodes, where Prometheus scrapes from."
 }
+
+variable "crowdsec_version" {
+  type        = string
+  description = "crowdsec package version (the repo's -1.el9 release)."
+}
+
+variable "crowdsec_bouncer_version" {
+  type        = string
+  description = "crowdsec-firewall-bouncer-nftables package version."
+}
+
+variable "crowdsec_lapi_url" {
+  type        = string
+  description = "URL of the CrowdSec local API the VMs report to and fetch decisions from."
+}

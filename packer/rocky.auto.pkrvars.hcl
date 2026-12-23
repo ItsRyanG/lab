@@ -20,3 +20,8 @@ rocky_version              = "10.3"
 node_exporter_version      = "1.13.1"
 node_exporter_sha256       = "5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477"
 node_exporter_allowed_cidr = "192.168.2.0/24"
+
+# CrowdSec packages come from its EL9 repository (no EL10 build exists yet).
+crowdsec_version         = "1.8.3"
+crowdsec_bouncer_version = "0.0.38"
+crowdsec_lapi_url        = "http://192.168.2.82:8080/"
