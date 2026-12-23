@@ -1,6 +1,7 @@
-# Applies the configuration to Proxmox from the in-cluster runner, which holds
-# the API token and can reach the host. Triggered only by pushes to main or a
-# manual dispatch, never by pull requests, so fork code cannot run here.
+# Applies the configuration to Proxmox from the in-cluster runner, which can
+# reach the host. The API token lives in the "proxmox" environment, which only
+# main may use and which waits for a reviewer, so no other workflow that lands
+# on the runner can read it. Never triggered by pull requests.
 name: tofu-apply
 
 on:
@@ -20,6 +21,7 @@ concurrency:
 jobs:
   apply:
     runs-on: k3s
+    environment: proxmox
     defaults:
       run:
         working-directory: tofu
@@ -33,5 +35,14 @@ jobs:
           # The wrapper is a Node script; the runner image has no Node.
           tofu_wrapper: false
       - run: tofu init -input=false
+      # Credentials are scoped to the two steps that talk to Proxmox.
       - run: tofu plan -input=false -out=tfplan
+        env:
+          PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
+          PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
+          PROXMOX_VE_INSECURE: "true" # self-signed certificate
       - run: tofu apply -input=false tfplan
+        env:
+          PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
+          PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
+          PROXMOX_VE_INSECURE: "true" # self-signed certificate
