@@ -15,6 +15,17 @@ variable "vm_datastore" {
   default     = "local-lvm"
 }
 
+variable "base_vm_id" {
+  description = "VM ID of the base VM that Packer clones to build the template."
+  type        = number
+  default     = 9000
+}
+
+variable "template_vm_id" {
+  description = "VM ID of the Packer-built template that VMs are cloned from. Must match template_vm_id in packer/rocky.auto.pkrvars.hcl."
+  type        = number
+}
+
 variable "bridge" {
   description = "Network bridge VMs attach to."
   type        = string
@@ -47,7 +58,7 @@ variable "vms" {
     tags            = optional(list(string), [])
     started         = optional(bool, true)
     start_on_boot   = optional(bool, true)
-    agent_enabled   = optional(bool, false)
+    agent_enabled   = optional(bool, true)
     ssh_public_keys = optional(list(string))
   }))
   default = {}
