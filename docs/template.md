@@ -17,6 +17,8 @@ OpenTofu  ──clones per VM──────▶    VMs from the inventory    
 - `node_exporter` as an unprivileged `node_exporter` user under systemd. The
   firewalld rich rule admits `:9100` only from the cluster node subnet, where
   Prometheus scrapes from. SELinux stays enforcing.
+- CrowdSec agent and firewall bouncer, disabled until credentials are
+  delivered ([crowdsec.md](crowdsec.md)).
 - Key-only SSH, root login off, no usable passwords.
 - Cleaned of machine-id, SSH host keys, cloud-init state, NetworkManager
   profiles and the build key, so clones are unique.

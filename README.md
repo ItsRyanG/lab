@@ -33,6 +33,7 @@ The cluster side (runner controller, RBAC, state namespace) lives in
 | `tofu/environment.auto.tfvars` | Non-secret environment settings (node, gateway, public SSH keys) |
 | `.github/workflows/` | `tofu-check` and `packer-check` (PRs), `tofu-apply` and `packer-build` (main), `runner-test` (smoke test) |
 | `scripts/bootstrap-proxmox.sh` | One-time Proxmox setup and token creation |
+| `scripts/deliver-crowdsec.sh` | Hands a VM its CrowdSec credentials ([docs/crowdsec.md](docs/crowdsec.md)) |
 | `docs/bootstrap.md` | Setup walkthrough |
 
 ## Adding a VM
@@ -53,8 +54,8 @@ vms = {
 
 `tofu-apply` plans and applies it. Removing an entry destroys the VM, so review
 the plan in the workflow log. VMs get a key-only `rocky` user, a static
-address, the guest agent and `node_exporter` (:9100, cluster nodes only), and
-are tagged `opentofu` in Proxmox.
+address, the guest agent, `node_exporter` (:9100, cluster nodes only) and
+CrowdSec, and are tagged `opentofu` in Proxmox.
 
 ## Security model
 
