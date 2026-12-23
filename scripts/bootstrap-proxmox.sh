@@ -24,6 +24,9 @@ VM.Config.CDROM VM.Config.CPU VM.Config.Cloudinit VM.Config.Disk \
 VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options \
 Datastore.Audit Datastore.AllocateSpace Datastore.AllocateTemplate \
 Sys.Audit Sys.Modify Pool.Audit SDN.Use"
+# pveum wants commas, and ssh would split a value containing spaces into
+# separate arguments, so join the list before it is sent.
+PRIVS="${PRIVS// /,}"
 
 pve() { ssh -o BatchMode=yes "root@${PVE_HOST}" "$@"; }
 
