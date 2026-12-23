@@ -11,10 +11,9 @@ flowchart LR
     subgraph k3s[k3s cluster]
         runner[Runner pod<br/>Actions Runner Controller]
         state[(State<br/>Kubernetes Secret)]
-        creds[(API token<br/>Kubernetes Secret)]
     end
+    env[(GitHub environment<br/>API token · main only · reviewer)] -.->|secrets for one job| runner
     runner <--> state
-    creds -.-> runner
     runner -->|Proxmox API| pve[Proxmox VE]
     pve --> vms[VMs]
 ```
@@ -59,19 +58,25 @@ address, and are tagged `opentofu` in Proxmox.
 This repository is public, so it holds no secrets and the pipeline is built so
 that public pull requests cannot reach the lab.
 
-- **Credentials** are cluster Secrets, injected into the runner as environment
-  variables. The Proxmox API token is created by `scripts/bootstrap-proxmox.sh`
-  and never touches disk or git.
+- **Credentials** live in a GitHub environment, `proxmox`, that only `main` can
+  deploy to and that waits for my approval. Its secrets reach the two apply
+  steps and nothing else, so other workflows that land on the runner cannot
+  read them. The token is created by `scripts/bootstrap-proxmox.sh` and never
+  touches disk or git.
 - **Least privilege.** The token belongs to a dedicated `tofu@pve` user with a
   custom role, not `root@pam`.
 - **State** is stored as a Kubernetes Secret, not in git or an artifact.
-- **Fork PRs cannot run on the runner.** Pull requests get only static checks on
-  GitHub-hosted runners. `tofu-apply` triggers on `main` and manual dispatch
-  only, and the repository requires approval for every outside contributor's
-  workflow run.
-- **Supply chain.** Actions are pinned by commit SHA, the OpenTofu and provider
-  versions are pinned, and the VM image is pinned by build and SHA-512.
-- **Secret scanning** with gitleaks as a pre-commit hook.
+- **Fork PRs get no credentials.** Pull requests run only static checks on
+  GitHub-hosted runners, and the repository requires approval for every outside
+  contributor's workflow run. A fork could still ask for the `k3s` runner, but
+  the credentials are in an environment it cannot deploy to, and I read the
+  run before approving it.
+- **Repository hardening.** Allowed actions are limited to GitHub's own plus
+  `opentofu/setup-opentofu` and must be SHA-pinned; `main` rejects force-pushes
+  and deletion; secret scanning and push protection are on.
+- **Supply chain.** The OpenTofu and provider versions are pinned, and the VM
+  image is pinned by build and SHA-512.
+- **Pre-commit** runs gitleaks as well.
 
 ## Getting started
 
