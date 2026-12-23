@@ -1,0 +1,35 @@
+# Applies the configuration to Proxmox from the in-cluster runner, which holds
+# the API token and can reach the host. Triggered only by pushes to main or a
+# manual dispatch, never by pull requests, so fork code cannot run here.
+name: tofu-apply
+
+on:
+  push:
+    branches: [main]
+    paths: ["tofu/**", ".github/workflows/tofu-apply.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# State is locked in the cluster, but queueing avoids noisy lock errors.
+concurrency:
+  group: tofu-proxmox
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: k3s
+    defaults:
+      run:
+        working-directory: tofu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.12
+      - run: tofu init -input=false
+      - run: tofu plan -input=false -out=tfplan
+      - run: tofu apply -input=false tfplan
