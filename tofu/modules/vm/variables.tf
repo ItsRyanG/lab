@@ -1,0 +1,97 @@
+variable "name" {
+  description = "VM name; also the hostname."
+  type        = string
+}
+
+variable "vm_id" {
+  description = "Proxmox VM ID."
+  type        = number
+}
+
+variable "node_name" {
+  description = "Proxmox node to create the VM on."
+  type        = string
+}
+
+variable "image_id" {
+  description = "ID of a downloaded 'import' disk image (<datastore>:import/<file>)."
+  type        = string
+}
+
+variable "datastore" {
+  description = "Datastore for the VM disk and cloud-init drive."
+  type        = string
+}
+
+variable "bridge" {
+  description = "Network bridge to attach to."
+  type        = string
+}
+
+variable "ip_address" {
+  description = "IPv4 address in CIDR form, or \"dhcp\"."
+  type        = string
+}
+
+variable "gateway" {
+  description = "IPv4 gateway. Ignored when ip_address is \"dhcp\"."
+  type        = string
+}
+
+variable "dns_servers" {
+  description = "DNS resolvers."
+  type        = list(string)
+}
+
+variable "ssh_public_keys" {
+  description = "Public keys authorised for the default user."
+  type        = list(string)
+}
+
+variable "username" {
+  description = "Default user created by cloud-init. Key-only: no password is set."
+  type        = string
+  default     = "debian"
+}
+
+variable "cores" {
+  description = "vCPU count."
+  type        = number
+  default     = 2
+}
+
+variable "memory_mb" {
+  description = "Memory in MiB."
+  type        = number
+  default     = 2048
+}
+
+variable "disk_size_gb" {
+  description = "Boot disk size in GiB."
+  type        = number
+  default     = 20
+}
+
+variable "tags" {
+  description = "Extra tags; \"opentofu\" is always added."
+  type        = list(string)
+  default     = []
+}
+
+variable "started" {
+  description = "Whether the VM should be running."
+  type        = bool
+  default     = true
+}
+
+variable "start_on_boot" {
+  description = "Start the VM when the host boots."
+  type        = bool
+  default     = true
+}
+
+variable "agent_enabled" {
+  description = "Wait for the QEMU guest agent. The Debian cloud image does not ship it, so leave this off until it is installed."
+  type        = bool
+  default     = false
+}
