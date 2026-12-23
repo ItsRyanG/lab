@@ -31,7 +31,8 @@ echo "Enabling 'import' content on datastore ${IMAGE_DATASTORE}"
 pve bash -s -- "$IMAGE_DATASTORE" <<'REMOTE'
 set -euo pipefail
 ds="$1"
-current="$(pvesm config "$ds" | awk '$1 == "content" {print $2}')"
+current="$(pvesh get "/storage/${ds}" --output-format json | sed -n 's/.*"content":"\([^"]*\)".*/\1/p')"
+[ -n "$current" ] || { echo "could not read content types of ${ds}" >&2; exit 1; }
 case ",${current}," in
   *,import,*) ;;
   *) pvesm set "$ds" --content "${current},import" ;;
