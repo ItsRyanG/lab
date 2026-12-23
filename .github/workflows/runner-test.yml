@@ -1,0 +1,13 @@
+# Manual smoke test for the in-cluster runner. workflow_dispatch only, so a
+# fork PR can never start it on the self-hosted runner.
+name: runner-test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: k3s
+    steps:
+      - run: |
+          echo "runner: $(hostname)"
+          curl -sk --max-time 10 -o /dev/null -w "proxmox api: %{http_code}\n" https://192.168.4.10:8006/
