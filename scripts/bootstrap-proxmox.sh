@@ -50,9 +50,7 @@ else
 fi
 pveum user list --output-format json | grep -q "\"userid\":\"${user}\"" \
   || pveum user add "$user" --comment "OpenTofu automation"
-# Privilege-separated tokens need the ACL on the token itself.
 pveum aclmod / --users "$user" --roles "$role"
-pveum aclmod / --tokens "${user}!${token}" --roles "$role"
 REMOTE
 
 echo "Issuing token and storing it as ${NAMESPACE}/${SECRET}"
@@ -64,5 +62,9 @@ pve pveum user token add "$PVE_USER" "$TOKEN_ID" --privsep 1 --output-format jso
       --from-literal=endpoint="https://${PVE_HOST}:8006/" \
       --dry-run=client -o yaml \
   | kubectl apply -f - >/dev/null
+
+# A privilege-separated token needs its own ACL, which can only be set once
+# the token exists.
+pve pveum aclmod / --tokens "${PVE_USER}!${TOKEN_ID}" --roles "$ROLE"
 
 echo "Done. Secret ${NAMESPACE}/${SECRET} updated."
