@@ -51,7 +51,8 @@ build {
   sources = ["source.proxmox-clone.rocky"]
 
   provisioner "shell" {
-    execute_command = "sudo -E bash '{{ .Path }}'"
+    # .Vars must be passed through sudo explicitly, or environment_vars are lost.
+    execute_command = "sudo env {{ .Vars }} bash '{{ .Path }}'"
     environment_vars = [
       "NODE_EXPORTER_VERSION=${var.node_exporter_version}",
       "NODE_EXPORTER_SHA256=${var.node_exporter_sha256}",
