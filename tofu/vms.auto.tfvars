@@ -10,4 +10,13 @@
 #     disk_size_gb = 20    # default
 #   }
 # }
-vms = {}
+vms = {
+  # Configured by Ansible (../ansible/), which expects this address.
+  home-assistant = {
+    vm_id        = 200
+    ip_address   = "192.168.4.20/24"
+    memory_mb    = 4096
+    disk_size_gb = 32
+    ansible      = true
+  }
+}

@@ -13,6 +13,9 @@ module "vm" {
   dns_servers     = var.dns_servers
   ssh_public_keys = coalesce(each.value.ssh_public_keys, var.ssh_public_keys)
 
+  ansible_managed    = each.value.ansible
+  ansible_public_key = var.ansible_public_key
+
   cores         = each.value.cores
   memory_mb     = each.value.memory_mb
   disk_size_gb  = each.value.disk_size_gb
