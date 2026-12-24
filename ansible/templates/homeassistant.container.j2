@@ -1,0 +1,22 @@
+# Managed by Ansible (ansible/site.yml).
+[Unit]
+Description=Home Assistant
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+ContainerName=homeassistant
+Image={{ home_assistant_image }}
+# Host networking is what device discovery needs.
+Network=host
+# :Z labels the directory for this container under enforcing SELinux.
+Volume={{ home_assistant_config_dir }}:/config:Z
+StopTimeout=60
+
+[Service]
+Restart=always
+# The first start pulls a large image.
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

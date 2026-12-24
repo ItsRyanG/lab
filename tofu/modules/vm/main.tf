@@ -66,7 +66,14 @@ resource "proxmox_virtual_environment_vm" "this" {
 
     user_account {
       username = var.username
-      keys     = var.ssh_public_keys
+      keys     = concat(var.ssh_public_keys, var.ansible_managed ? [var.ansible_public_key] : [])
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !var.ansible_managed || var.ansible_public_key != ""
+      error_message = "This VM is managed by Ansible but has no CI key: run scripts/bootstrap-ansible.sh first."
     }
   }
 }

@@ -48,6 +48,18 @@ variable "ssh_public_keys" {
   type        = list(string)
 }
 
+variable "ansible_managed" {
+  description = "Whether CI configures this VM with Ansible, and so needs SSH access to it."
+  type        = bool
+  default     = false
+}
+
+variable "ansible_public_key" {
+  description = "CI's SSH public key. Required when ansible_managed is true."
+  type        = string
+  default     = ""
+}
+
 variable "username" {
   description = "Default user created by cloud-init. Key-only: no password is set."
   type        = string
