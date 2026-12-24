@@ -20,6 +20,7 @@ PVE_HOST=<proxmox-address> scripts/bootstrap-proxmox.sh
 
 The script:
 - enables the `import` content type on the image datastore;
+- maps the Zigbee dongle (`ZIGBEE_USB_ID`) and lets `tofu@pve` attach it;
 - creates two users with their own roles and privilege-separated tokens (the
   exact privilege lists are in the script): `tofu-plan@pve`, read-only, and
   `tofu@pve`, read-write;

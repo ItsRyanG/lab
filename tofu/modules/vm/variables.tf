@@ -102,6 +102,12 @@ variable "start_on_boot" {
   default     = true
 }
 
+variable "usb_mappings" {
+  description = "Proxmox USB resource mappings to attach to the VM."
+  type        = list(string)
+  default     = []
+}
+
 variable "agent_enabled" {
   description = "Wait for the QEMU guest agent, which the template installs."
   type        = bool

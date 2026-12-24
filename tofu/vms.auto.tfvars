@@ -18,5 +18,6 @@ vms = {
     memory_mb    = 4096
     disk_size_gb = 32
     ansible      = true
+    usb_mappings = ["zigbee"] # mapped by ../scripts/bootstrap-proxmox.sh
   }
 }

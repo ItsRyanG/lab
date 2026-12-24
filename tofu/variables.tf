@@ -61,6 +61,7 @@ variable "vms" {
     agent_enabled   = optional(bool, true)
     ssh_public_keys = optional(list(string))
     ansible         = optional(bool, false)
+    usb_mappings    = optional(list(string), [])
   }))
   default = {}
 }
