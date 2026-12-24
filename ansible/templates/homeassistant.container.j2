@@ -11,6 +11,8 @@ Image={{ home_assistant_image }}
 Network=host
 # :Z labels the directory for this container under enforcing SELinux.
 Volume={{ home_assistant_config_dir }}:/config:Z
+# The Zigbee dongle. The leading "-" lets Home Assistant start without it.
+AddDevice=-/dev/zigbee:/dev/zigbee
 StopTimeout=60
 
 [Service]

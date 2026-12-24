@@ -42,6 +42,25 @@
         group: root
         mode: "0700"
 
+    # A stable name that keeps the dongle's serial number out of this repository.
+    - name: Name the Zigbee dongle
+      ansible.builtin.copy:
+        content: |
+          SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="zigbee"
+        dest: /etc/udev/rules.d/99-zigbee.rules
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Apply udev rules
+        - Restart Home Assistant
+
+    - name: Allow containers to use devices under SELinux
+      ansible.posix.seboolean:
+        name: container_use_devices
+        state: true
+        persistent: true
+
     - name: Install the Quadlet unit
       ansible.builtin.template:
         src: homeassistant.container.j2
@@ -73,6 +92,11 @@
     - name: Apply a changed unit before checking it
       ansible.builtin.meta: flush_handlers
 
+    - name: Check that the Zigbee dongle is attached
+      ansible.builtin.wait_for:
+        path: /dev/zigbee
+        timeout: 60
+
     # Quadlet units are enabled by their [Install] section, so only start it.
     - name: Start Home Assistant
       ansible.builtin.systemd_service:
@@ -89,6 +113,13 @@
       delay: 10
 
   handlers:
+    - name: Apply udev rules
+      ansible.builtin.shell: >-
+        udevadm control --reload &&
+        udevadm trigger --subsystem-match=tty --action=add &&
+        udevadm settle
+      changed_when: true
+
     - name: Restart Home Assistant
       ansible.builtin.systemd_service:
         name: homeassistant.service
