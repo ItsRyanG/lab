@@ -6,10 +6,10 @@
 # Needs root SSH to the host and an authenticated `gh` with admin on the repo
 # (plus `jq`). It enables the 'import' content type on the image datastore, then
 # creates two identities, each with a least-privilege role, an API token and a
-# GitHub environment limited to main:
+# GitHub environment:
 #
-#   proxmox-plan  tofu-plan@pve  read-only, no approval: the pipeline's plan job
-#   proxmox       tofu@pve       read-write, gated on a reviewer: deploy
+#   proxmox-plan  tofu-plan@pve  read-only, main and PRs, no approval: plan
+#   proxmox       tofu@pve       read-write, main only, reviewer: deploy
 #
 # Environment secrets reach only jobs that name the environment, so a stray
 # workflow on the self-hosted runner never sees them. Tokens are piped straight
@@ -71,6 +71,11 @@ JSON
   # Only main may deploy. A 422 here means the policy already exists.
   gh api -X POST "repos/${REPO}/environments/${environment}/deployment-branch-policies" \
     -f name=main -f type=branch >/dev/null 2>&1 || true
+  # Plans also run for pull requests. Fork PRs never receive the secrets.
+  if [ "$environment" = proxmox-plan ]; then
+    gh api -X POST "repos/${REPO}/environments/${environment}/deployment-branch-policies" \
+      -f 'name=refs/pull/*/merge' -f type=branch >/dev/null 2>&1 || true
+  fi
 
   echo "Issuing token and storing it as ${environment} environment secrets"
   pve pveum user token remove "$user" "$TOKEN_ID" >/dev/null 2>&1 || true

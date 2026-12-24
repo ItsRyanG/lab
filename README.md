@@ -61,20 +61,20 @@ are tagged `opentofu` in Proxmox.
 This repository is public, so it holds no secrets and the pipeline is built so
 that public pull requests cannot reach the lab.
 
-- **Credentials** live in GitHub environments that only `main` can deploy to.
-  `proxmox-plan` holds a read-only token for the plan job. `proxmox` holds the
-  read-write token and waits for my approval. Secrets reach only the
-  steps that need them, so other workflows that land on the runner cannot read
-  them. `scripts/bootstrap-proxmox.sh` creates both tokens, which never touch
-  disk or git.
+- **Credentials** live in GitHub environments. `proxmox-plan` holds a read-only
+  token for the plan job, usable from `main` and from PRs. `proxmox` holds the
+  read-write token, only `main` can use it, and it waits for my approval.
+  Secrets reach only the steps that need them.
+  `scripts/bootstrap-proxmox.sh` creates both tokens, which never touch disk or
+  git.
 - **Least privilege.** Each token belongs to a dedicated user (`tofu@pve`,
   `tofu-plan@pve`) with a custom role, not `root@pam`.
 - **State** is stored as a Kubernetes Secret, not in git or an artifact.
-- **Fork PRs get no credentials.** Pull requests run only static checks on
-  GitHub-hosted runners, and the repository requires approval for every outside
-  contributor's workflow run. A fork could still ask for the `k3s` runner, but
-  the credentials are in an environment it cannot deploy to, and I read the
-  run before approving it.
+- **Fork PRs get no credentials.** They run only static checks on GitHub-hosted
+  runners, and the repository requires approval for every outside contributor's
+  workflow run. PRs from branches of this repository also get a plan, posted as
+  a comment, from the in-cluster runner with the read-only token. A fork could
+  still ask for the `k3s` runner, so I read the run before approving it.
 - **Repository hardening.** Allowed actions are limited to GitHub's own plus
   `opentofu/setup-opentofu` and `hashicorp/setup-packer`, and must be
   SHA-pinned; `main` rejects force-pushes

@@ -1,11 +1,12 @@
-# Checks every change, then plans main and deploys it behind a single approval.
+# Checks and plans every change, then deploys main behind a single approval.
 #
 # "check" runs on GitHub-hosted runners with no credentials and no network path
 # to the lab, so it is safe for fork PRs. "plan" and "deploy" run on the
-# in-cluster runner in environments only main may use: "plan" holds a read-only
-# token and publishes the plan to the run summary, "deploy" holds the read-write
-# token and waits for a reviewer. Every deploy covers the whole lab, so a rejected or superseded run
-# is picked up by the next one.
+# in-cluster runner. "plan" holds a read-only token and runs for main and for
+# PRs from branches of this repository, never from forks. "deploy" holds the
+# read-write token, which only main may use, and waits for a reviewer. Every
+# deploy covers the whole lab, so a rejected or superseded run is picked up by
+# the next one.
 name: pipeline
 
 on:
@@ -65,11 +66,15 @@ jobs:
 
   plan:
     needs: check
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      || github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: k3s
     environment: proxmox-plan
     outputs:
       hash: ${{ steps.plan.outputs.hash }}
+      text: ${{ steps.plan.outputs.text }}
     defaults:
       run:
         working-directory: tofu
@@ -101,10 +106,37 @@ jobs:
             cat plan.txt
             echo '````'
           } >>"$GITHUB_STEP_SUMMARY"
-          echo "hash=$(sha256sum plan.txt | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+          hash="$(sha256sum plan.txt | cut -d' ' -f1)"
+          {
+            echo "hash=${hash}"
+            echo "text<<${hash}"
+            head -c 60000 plan.txt # a comment holds 65536 characters
+            echo
+            echo "${hash}"
+          } >>"$GITHUB_OUTPUT"
+
+  # Posted from a hosted runner, so the job on the lab runner needs no write
+  # access to the repository.
+  comment:
+    needs: plan
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: post the plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.plan.outputs.text }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          printf '### OpenTofu plan for %s\n\n````\n%s\n````\n' "$SHA" "$PLAN" |
+            gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --edit-last --create-if-none --body-file -
 
   deploy:
     needs: plan
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: k3s
     environment: proxmox
     # One deploy at a time: they share state and the Packer build address.
