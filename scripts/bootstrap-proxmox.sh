@@ -25,7 +25,7 @@ IMAGE_DATASTORE="${IMAGE_DATASTORE:-local}"
 REPO="${REPO:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 TOKEN_ID="ci"
 ZIGBEE_USB_ID="${ZIGBEE_USB_ID:-10c4:ea60}" # vendor:product, see lsusb
-PLAN_PRIVS="VM.Audit Datastore.Audit Sys.Audit Pool.Audit SDN.Audit"
+PLAN_PRIVS="VM.Audit VM.GuestAgent.Audit Datastore.Audit Sys.Audit Pool.Audit SDN.Audit"
 PRIVS="VM.Allocate VM.Audit VM.Clone VM.PowerMgmt VM.GuestAgent.Audit \
 VM.Config.CDROM VM.Config.CPU VM.Config.Cloudinit VM.Config.Disk \
 VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options \
