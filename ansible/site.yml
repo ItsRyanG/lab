@@ -1,0 +1,96 @@
+# Home Assistant as a Podman container managed by systemd (Quadlet).
+- name: Configure Home Assistant
+  hosts: home_assistant
+  gather_facts: false
+  become: true
+
+  vars:
+    # 2026.12.3. To update, take the digest of the new release from
+    # https://github.com/home-assistant/core/pkgs/container/home-assistant
+    home_assistant_image: >-
+      ghcr.io/home-assistant/home-assistant@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
+    home_assistant_config_dir: /var/lib/homeassistant
+    # Networks allowed to reach the web UI.
+    home_assistant_allowed_cidrs:
+      - 192.168.4.0/24 # lab VMs
+      - 192.168.2.0/24 # cluster nodes
+      - 172.16.0.0/23 # client devices
+
+  tasks:
+    - name: Wait for SSH on a freshly created VM
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+      become: false
+
+    - name: Wait for cloud-init to finish
+      ansible.builtin.command: cloud-init status --wait
+      register: cloud_init
+      changed_when: false
+      # 2 means finished with recoverable warnings.
+      failed_when: cloud_init.rc not in [0, 2]
+
+    - name: Install Podman
+      ansible.builtin.dnf:
+        name: podman
+        state: present
+
+    - name: Create the configuration directory
+      ansible.builtin.file:
+        path: "{{ home_assistant_config_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Install the Quadlet unit
+      ansible.builtin.template:
+        src: homeassistant.container.j2
+        dest: /etc/containers/systemd/homeassistant.container
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart Home Assistant
+
+    - name: Allow the web UI from trusted networks
+      ansible.posix.firewalld:
+        zone: public
+        rich_rule: >-
+          rule family="ipv4" source address="{{ item }}"
+          port port="8123" protocol="tcp" accept
+        permanent: true
+        immediate: true
+        state: enabled
+      loop: "{{ home_assistant_allowed_cidrs }}"
+
+    - name: Allow mDNS for device discovery
+      ansible.posix.firewalld:
+        zone: public
+        service: mdns
+        permanent: true
+        immediate: true
+        state: enabled
+
+    - name: Apply a changed unit before checking it
+      ansible.builtin.meta: flush_handlers
+
+    # Quadlet units are enabled by their [Install] section, so only start it.
+    - name: Start Home Assistant
+      ansible.builtin.systemd_service:
+        name: homeassistant.service
+        state: started
+        daemon_reload: true
+
+    - name: Wait for the web UI to answer
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8123/manifest.json
+      register: ui
+      until: ui.status == 200
+      retries: 30
+      delay: 10
+
+  handlers:
+    - name: Restart Home Assistant
+      ansible.builtin.systemd_service:
+        name: homeassistant.service
+        state: restarted
+        daemon_reload: true

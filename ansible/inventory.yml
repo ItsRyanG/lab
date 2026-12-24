@@ -1,0 +1,10 @@
+# Addresses must match tofu/vms.auto.tfvars.
+all:
+  vars:
+    ansible_user: rocky
+    ansible_python_interpreter: /usr/bin/python3
+  children:
+    home_assistant:
+      hosts:
+        home-assistant:
+          ansible_host: 192.168.4.20
