@@ -29,10 +29,12 @@ The cluster side (runner controller, RBAC, state namespace) lives in
 | `tofu/` | OpenTofu root module: provider, Rocky base VM, VM inventory |
 | `tofu/modules/vm/` | Reusable VM that clones the template and configures it with cloud-init |
 | `packer/` | Packer build of the Rocky Linux template (see [docs/template.md](docs/template.md)) |
+| `ansible/` | Configuration inside the VMs: [Home Assistant](docs/home-assistant.md) |
 | `tofu/vms.auto.tfvars` | **The inventory**: one entry per VM |
 | `tofu/environment.auto.tfvars` | Non-secret environment settings (node, gateway, public SSH keys) |
 | `.github/workflows/` | `pipeline` (checks, then a plan and one approved deploy from `main`), `runner-test` (smoke test) |
 | `scripts/bootstrap-proxmox.sh` | One-time Proxmox setup and token creation |
+| `scripts/bootstrap-ansible.sh` | Creates the SSH key CI configures VMs with |
 | `docs/bootstrap.md` | Setup walkthrough |
 
 ## Adding a VM
@@ -42,8 +44,8 @@ Add an entry to `tofu/vms.auto.tfvars`, commit, and push to `main`:
 ```hcl
 vms = {
   media = {
-    vm_id        = 200
-    ip_address   = "192.168.4.20/24"
+    vm_id        = 201
+    ip_address   = "192.168.4.21/24"
     cores        = 4
     memory_mb    = 8192
     disk_size_gb = 64
@@ -63,7 +65,7 @@ that public pull requests cannot reach the lab.
 
 - **Credentials** live in GitHub environments. `proxmox-plan` holds a read-only
   token for the plan job, usable from `main` and from PRs. `proxmox` holds the
-  read-write token, only `main` can use it, and it waits for my approval.
+  read-write token and SSH key, only `main` can use it, and it waits for my approval.
   Secrets reach only the steps that need them.
   `scripts/bootstrap-proxmox.sh` creates both tokens, which never touch disk or
   git.
