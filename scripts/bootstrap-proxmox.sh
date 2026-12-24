@@ -4,32 +4,29 @@
 #   PVE_HOST=<address> scripts/bootstrap-proxmox.sh
 #
 # Needs root SSH to the host and an authenticated `gh` with admin on the repo
-# (plus `jq`). It:
-#   1. enables the 'import' content type on the image datastore,
-#   2. creates a least-privilege role, user and API token for OpenTofu,
-#   3. creates the "proxmox" GitHub environment, limited to main and gated on
-#      a reviewer, and stores the endpoint and token there as secrets.
+# (plus `jq`). It enables the 'import' content type on the image datastore, then
+# creates two identities, each with a least-privilege role, an API token and a
+# GitHub environment limited to main:
+#
+#   proxmox-plan  tofu-plan@pve  read-only, no approval: the pipeline's plan job
+#   proxmox       tofu@pve       read-write, gated on a reviewer: deploy
 #
 # Environment secrets reach only jobs that name the environment, so a stray
-# workflow on the self-hosted runner never sees them. The token is piped
-# straight into `gh` and never printed or written to disk. Re-running rotates it.
+# workflow on the self-hosted runner never sees them. Tokens are piped straight
+# into `gh` and never printed or written to disk. Re-running rotates them; set
+# PLAN_ONLY=1 to leave the read-write identity alone.
 set -euo pipefail
 
 : "${PVE_HOST:?set PVE_HOST to the Proxmox address}"
 IMAGE_DATASTORE="${IMAGE_DATASTORE:-local}"
-ENVIRONMENT="${ENVIRONMENT:-proxmox}"
 REPO="${REPO:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
-PVE_USER="tofu@pve"
 TOKEN_ID="ci"
-ROLE="OpenTofu"
+PLAN_PRIVS="VM.Audit Datastore.Audit Sys.Audit Pool.Audit SDN.Audit"
 PRIVS="VM.Allocate VM.Audit VM.Clone VM.PowerMgmt VM.GuestAgent.Audit \
 VM.Config.CDROM VM.Config.CPU VM.Config.Cloudinit VM.Config.Disk \
 VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options \
 Datastore.Audit Datastore.AllocateSpace Datastore.AllocateTemplate \
 Sys.Audit Sys.Modify Pool.Audit SDN.Use"
-# pveum wants commas, and ssh would split a value containing spaces into
-# separate arguments, so join the list before it is sent.
-PRIVS="${PRIVS// /,}"
 
 pve() { ssh -o BatchMode=yes "root@${PVE_HOST}" "$@"; }
 
@@ -45,40 +42,54 @@ case ",${current}," in
 esac
 REMOTE
 
-echo "Creating role, user and token"
-pve bash -s -- "$ROLE" "$PVE_USER" "$TOKEN_ID" "$PRIVS" <<'REMOTE'
+# identity <environment> <user> <role> <privileges> <reviewers JSON>
+identity() {
+  local environment="$1" user="$2" role="$3" reviewers="$5"
+  # pveum wants commas, and ssh would split a value containing spaces into
+  # separate arguments, so join the list before it is sent.
+  local privs="${4// /,}"
+
+  echo "Creating role ${role} and user ${user}"
+  pve bash -s -- "$role" "$user" "$privs" <<'REMOTE'
 set -euo pipefail
-role="$1" user="$2" token="$3" privs="$4"
+role="$1" user="$2" privs="$3"
 if pveum role list --output-format json | grep -q "\"roleid\":\"${role}\""; then
   pveum role modify "$role" --privs "$privs"
 else
   pveum role add "$role" --privs "$privs"
 fi
 pveum user list --output-format json | grep -q "\"userid\":\"${user}\"" \
-  || pveum user add "$user" --comment "OpenTofu automation"
+  || pveum user add "$user" --comment "CI automation"
 pveum aclmod / --users "$user" --roles "$role"
 REMOTE
 
-echo "Creating GitHub environment ${ENVIRONMENT} on ${REPO}"
-reviewer_id="$(gh api user --jq .id)"
-gh api -X PUT "repos/${REPO}/environments/${ENVIRONMENT}" --input - >/dev/null <<JSON
-{"reviewers": [{"type": "User", "id": ${reviewer_id}}],
+  echo "Creating GitHub environment ${environment} on ${REPO}"
+  gh api -X PUT "repos/${REPO}/environments/${environment}" --input - >/dev/null <<JSON
+{"reviewers": ${reviewers},
  "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
 JSON
-# Only main may deploy. A 422 here means the policy already exists.
-gh api -X POST "repos/${REPO}/environments/${ENVIRONMENT}/deployment-branch-policies" \
-  -f name=main -f type=branch >/dev/null 2>&1 || true
+  # Only main may deploy. A 422 here means the policy already exists.
+  gh api -X POST "repos/${REPO}/environments/${environment}/deployment-branch-policies" \
+    -f name=main -f type=branch >/dev/null 2>&1 || true
 
-echo "Issuing token and storing it as ${ENVIRONMENT} environment secrets"
-pve pveum user token remove "$PVE_USER" "$TOKEN_ID" >/dev/null 2>&1 || true
-pve pveum user token add "$PVE_USER" "$TOKEN_ID" --privsep 1 --output-format json \
-  | jq -j '"\(.["full-tokenid"])=\(.value)"' \
-  | gh secret set PROXMOX_VE_API_TOKEN --env "$ENVIRONMENT" --repo "$REPO"
-printf '%s' "https://${PVE_HOST}:8006/" \
-  | gh secret set PROXMOX_VE_ENDPOINT --env "$ENVIRONMENT" --repo "$REPO"
+  echo "Issuing token and storing it as ${environment} environment secrets"
+  pve pveum user token remove "$user" "$TOKEN_ID" >/dev/null 2>&1 || true
+  pve pveum user token add "$user" "$TOKEN_ID" --privsep 1 --output-format json \
+    | jq -j '"\(.["full-tokenid"])=\(.value)"' \
+    | gh secret set PROXMOX_VE_API_TOKEN --env "$environment" --repo "$REPO"
+  printf '%s' "https://${PVE_HOST}:8006/" \
+    | gh secret set PROXMOX_VE_ENDPOINT --env "$environment" --repo "$REPO"
 
-# A privilege-separated token needs its own ACL, which can only be set once
-# the token exists.
-pve pveum aclmod / --tokens "${PVE_USER}!${TOKEN_ID}" --roles "$ROLE"
+  # A privilege-separated token needs its own ACL, which can only be set once
+  # the token exists.
+  pve pveum aclmod / --tokens "${user}!${TOKEN_ID}" --roles "$role"
+}
 
-echo "Done. Environment ${ENVIRONMENT} on ${REPO} updated."
+identity proxmox-plan tofu-plan@pve OpenTofuPlan "$PLAN_PRIVS" '[]'
+
+if [ -z "${PLAN_ONLY:-}" ]; then
+  reviewer_id="$(gh api user --jq .id)"
+  identity proxmox tofu@pve OpenTofu "$PRIVS" "[{\"type\": \"User\", \"id\": ${reviewer_id}}]"
+fi
+
+echo "Done."
