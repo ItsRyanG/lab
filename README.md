@@ -7,13 +7,13 @@ They are cloned from a Rocky Linux template that Packer builds the same way.
 ```mermaid
 flowchart LR
     dev([git push]) --> gh[GitHub Actions]
-    gh -->|tofu-check| hosted[Hosted runner<br/>fmt · validate]
-    gh -->|tofu-apply · packer-build| runner
+    gh -->|check| hosted[Hosted runner<br/>fmt · validate · lint]
+    gh -->|plan · deploy, main only| runner
     subgraph k3s[k3s cluster]
         runner[Runner pod<br/>Actions Runner Controller]
         state[(State<br/>Kubernetes Secret)]
     end
-    env[(GitHub environment<br/>API token · main only · reviewer)] -.->|secrets for one job| runner
+    env[(GitHub environments<br/>main only<br/>read-only plan · reviewed deploy)] -.->|secrets per job| runner
     runner <--> state
     runner -->|Proxmox API| pve[Proxmox VE]
     pve --> tpl[Rocky template] --> vms[VMs]
@@ -31,7 +31,7 @@ The cluster side (runner controller, RBAC, state namespace) lives in
 | `packer/` | Packer build of the Rocky Linux template (see [docs/template.md](docs/template.md)) |
 | `tofu/vms.auto.tfvars` | **The inventory**: one entry per VM |
 | `tofu/environment.auto.tfvars` | Non-secret environment settings (node, gateway, public SSH keys) |
-| `.github/workflows/` | `tofu-check` and `packer-check` (PRs), `tofu-apply` and `packer-build` (main), `runner-test` (smoke test) |
+| `.github/workflows/` | `pipeline` (checks, then a plan and one approved deploy from `main`), `runner-test` (smoke test) |
 | `scripts/bootstrap-proxmox.sh` | One-time Proxmox setup and token creation |
 | `docs/bootstrap.md` | Setup walkthrough |
 
@@ -51,8 +51,8 @@ vms = {
 }
 ```
 
-`tofu-apply` plans and applies it. Removing an entry destroys the VM, so review
-the plan in the workflow log. VMs get a key-only `rocky` user, a static
+The `plan` job shows the change in the run summary; `deploy` applies it once approved. Removing an entry destroys the VM, so review
+the plan before approving. VMs get a key-only `rocky` user, a static
 address, the guest agent and `node_exporter` (:9100, cluster nodes only), and
 are tagged `opentofu` in Proxmox.
 
@@ -61,13 +61,14 @@ are tagged `opentofu` in Proxmox.
 This repository is public, so it holds no secrets and the pipeline is built so
 that public pull requests cannot reach the lab.
 
-- **Credentials** live in a GitHub environment, `proxmox`, that only `main` can
-  deploy to and that waits for my approval. Its secrets reach the steps that
-  talk to Proxmox (plan, apply, template build) and nothing else, so other
-  workflows that land on the runner cannot read them. The token is created by `scripts/bootstrap-proxmox.sh` and never
-  touches disk or git.
-- **Least privilege.** The token belongs to a dedicated `tofu@pve` user with a
-  custom role, not `root@pam`.
+- **Credentials** live in GitHub environments that only `main` can deploy to.
+  `proxmox-plan` holds a read-only token for the plan job. `proxmox` holds the
+  read-write token and waits for my approval. Secrets reach only the
+  steps that need them, so other workflows that land on the runner cannot read
+  them. `scripts/bootstrap-proxmox.sh` creates both tokens, which never touch
+  disk or git.
+- **Least privilege.** Each token belongs to a dedicated user (`tofu@pve`,
+  `tofu-plan@pve`) with a custom role, not `root@pam`.
 - **State** is stored as a Kubernetes Secret, not in git or an artifact.
 - **Fork PRs get no credentials.** Pull requests run only static checks on
   GitHub-hosted runners, and the repository requires approval for every outside

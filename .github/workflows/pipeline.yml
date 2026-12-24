@@ -1,0 +1,183 @@
+# Checks every change, then plans main and deploys it behind a single approval.
+#
+# "check" runs on GitHub-hosted runners with no credentials and no network path
+# to the lab, so it is safe for fork PRs. "plan" and "deploy" run on the
+# in-cluster runner in environments only main may use: "plan" holds a read-only
+# token and publishes the plan to the run summary, "deploy" holds the read-write
+# token and waits for a reviewer. Every deploy covers the whole lab, so a rejected or superseded run
+# is picked up by the next one.
+name: pipeline
+
+on:
+  # No path filter: main requires the "check" status on every PR.
+  pull_request:
+  push:
+    paths: ["tofu/**", "packer/**", ".github/workflows/pipeline.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.12
+      - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
+        with:
+          version: 1.16.3
+
+      - name: tofu
+        working-directory: tofu
+        run: |
+          tofu fmt -check -recursive
+          tofu init -backend=false -input=false
+          tofu validate
+
+      - name: packer
+        working-directory: packer
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
+          # Placeholders so validate can resolve the credential variables.
+          PKR_VAR_proxmox_url: https://pve.invalid:8006/api2/json
+          PKR_VAR_proxmox_username: placeholder@pve!placeholder
+          PKR_VAR_proxmox_token: placeholder
+        run: |
+          packer fmt -check -recursive .
+          packer init .
+          packer validate .
+          shellcheck scripts/*.sh ../scripts/*.sh
+
+  plan:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: k3s
+    environment: proxmox-plan
+    outputs:
+      hash: ${{ steps.plan.outputs.hash }}
+    defaults:
+      run:
+        working-directory: tofu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.12
+          # The wrapper is a Node script; the runner image has no Node.
+          tofu_wrapper: false
+      - run: tofu init -input=false
+      # The summary is public, like the logs; sensitive values are masked. The
+      # plan file itself can hold them, so it is never uploaded.
+      - name: tofu plan
+        id: plan
+        env:
+          PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
+          PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
+          PROXMOX_VE_INSECURE: "true" # self-signed certificate
+        run: |
+          tofu plan -input=false -lock-timeout=5m -out=tfplan
+          tofu show -no-color tfplan >plan.txt
+          {
+            echo '### OpenTofu plan'
+            echo '````'
+            cat plan.txt
+            echo '````'
+          } >>"$GITHUB_STEP_SUMMARY"
+          echo "hash=$(sha256sum plan.txt | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+
+  deploy:
+    needs: plan
+    runs-on: k3s
+    environment: proxmox
+    # One deploy at a time: they share state and the Packer build address.
+    concurrency:
+      group: deploy-proxmox
+      cancel-in-progress: false
+    # Credentials are set only on the steps that need them.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.12
+          # The wrapper is a Node script; the runner image has no Node.
+          tofu_wrapper: false
+      - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3.4.0
+        with:
+          version: 1.16.3
+
+      - name: tofu init
+        working-directory: tofu
+        run: tofu init -input=false
+
+      # Nothing is changed unless the plan still matches the one in the summary.
+      - name: confirm the approved plan
+        working-directory: tofu
+        env:
+          APPROVED: ${{ needs.plan.outputs.hash }}
+          PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
+          PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
+          PROXMOX_VE_INSECURE: "true" # self-signed certificate
+        run: |
+          tofu plan -input=false -out=tfplan
+          tofu show -no-color tfplan >plan.txt
+          if [ "$(sha256sum plan.txt | cut -d' ' -f1)" != "$APPROVED" ]; then
+            echo "::error::The plan changed since it was shown. Run the pipeline again to review it."
+            exit 1
+          fi
+
+      # Packer clones the base VM, and the VMs clone Packer's template, so the
+      # base VM is applied on its own first.
+      - name: apply the base VM
+        working-directory: tofu
+        env:
+          PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
+          PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
+          PROXMOX_VE_INSECURE: "true" # self-signed certificate
+        run: tofu apply -input=false -auto-approve -target=proxmox_virtual_environment_vm.rocky_base
+
+      # Builds only when the template ID is not on Proxmox yet; bump
+      # template_vm_id to roll out a change under packer/.
+      - name: build the template if missing
+        working-directory: packer
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
+          PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
+          PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
+        run: |
+          id="$(awk '$1 == "template_vm_id" { print $3 }' rocky.auto.pkrvars.hcl)"
+          node="$(awk -F'"' '$1 ~ /^node / { print $2 }' rocky.auto.pkrvars.hcl)"
+          api="${PROXMOX_VE_ENDPOINT%/}/api2/json"
+
+          # The header is read from stdin to keep the token off the command line.
+          config="$(curl -sk -H @- "${api}/nodes/${node}/qemu/${id}/config" \
+            <<<"Authorization: PVEAPIToken=${PROXMOX_VE_API_TOKEN}")"
+          if grep -Eq '"template": ?1' <<<"$config"; then
+            echo "::notice::Template ${id} exists, not rebuilding."
+            exit 0
+          fi
+
+          export PKR_VAR_proxmox_url="$api"
+          export PKR_VAR_proxmox_username="${PROXMOX_VE_API_TOKEN%%=*}"
+          export PKR_VAR_proxmox_token="${PROXMOX_VE_API_TOKEN#*=}"
+          export PKR_VAR_proxmox_insecure=true # self-signed certificate
+          packer init .
+          packer build -color=false .
+
+      - name: tofu apply
+        working-directory: tofu
+        env:
+          PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
+          PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
+          PROXMOX_VE_INSECURE: "true" # self-signed certificate
+        run: |
+          tofu plan -input=false -out=tfplan
+          tofu apply -input=false tfplan

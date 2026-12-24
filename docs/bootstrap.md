@@ -12,7 +12,7 @@ is a `git push`.
 - `gh` (logged in, admin on this repo) and `jq` on the machine you run the
   script from.
 
-## 1. Create the API token
+## 1. Create the API tokens
 
 ```bash
 PVE_HOST=<proxmox-address> scripts/bootstrap-proxmox.sh
@@ -20,26 +20,26 @@ PVE_HOST=<proxmox-address> scripts/bootstrap-proxmox.sh
 
 The script:
 - enables the `import` content type on the image datastore;
-- creates the `OpenTofu` role (the exact privilege list is in the script), a
-  `tofu@pve` user and a privilege-separated token;
-- creates the `proxmox` GitHub environment, restricted to `main` and gated on
-  you as required reviewer;
-- stores the endpoint and token in that environment as secrets.
+- creates two users with their own roles and privilege-separated tokens (the
+  exact privilege lists are in the script): `tofu-plan@pve`, read-only, and
+  `tofu@pve`, read-write;
+- creates two GitHub environments, both restricted to `main`: `proxmox-plan`
+  with no reviewer, and `proxmox`, gated on you as required reviewer;
+- stores the endpoint and each token in its environment as secrets.
 
-The token never appears in your terminal or on disk. Run the script again to
-rotate it.
+Tokens never appear in your terminal or on disk. Run the script again to rotate
+them, or with `PLAN_ONLY=1` to touch only the read-only one.
 
-## 2. Push, approve, build
+## 2. Push and approve
 
-Any change under `tofu/` pushed to `main` starts `tofu-apply`, which then waits
-for your approval on the Actions run page before it touches Proxmox. You can
-also start it by hand from the Actions tab (`workflow_dispatch`). With an empty
-inventory it only downloads the Rocky image and creates the stopped base VM.
+A push to `main` that changes `tofu/` or `packer/` starts the
+`pipeline` workflow. Once its checks pass, `plan` writes the OpenTofu plan to the
+run summary and `deploy` waits for your approval there before it changes
+anything. You can also start it by hand
+from the Actions tab (`workflow_dispatch`).
 
-Then `packer-build` (triggered by changes under `packer/`, or by hand) clones
-that base VM, provisions it and converts it to the template. It waits for
-approval in the same way. VMs can be added to the inventory once the template
-exists; see [template.md](template.md).
+The first run creates the stopped Rocky base VM, builds the
+[template](template.md) from it, then creates the VMs in the inventory.
 
 ## Working from a workstation
 

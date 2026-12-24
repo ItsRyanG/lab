@@ -30,12 +30,13 @@ only SSH from the runner to the build VM, which has a static address
 
 ## Rebuilding and rolling out
 
-1. Change `packer/` (a new `node_exporter` pin, scripts, ...) and push to
-   `main`; approve `packer-build`. Or start it from the Actions tab.
+1. Change `packer/` (a new `node_exporter` pin, scripts, ...).
 2. Template IDs are not reused. Bump `template_vm_id` in
-   `packer/rocky.auto.pkrvars.hcl` **and** `tofu/environment.auto.tfvars`, and
-   delete the previous template by hand once nothing needs it.
-3. New VMs clone the new template; existing VMs are full clones and are not
+   `packer/rocky.auto.pkrvars.hcl` **and** `tofu/environment.auto.tfvars`. The
+   `deploy` job builds only when that ID does not exist yet.
+3. Push to `main` and approve `deploy`. Delete the previous template by hand
+   once nothing needs it.
+4. New VMs clone the new template; existing VMs are full clones and are not
    touched.
 
 To move to a new Rocky build, update the URL pin and checksum in
@@ -43,7 +44,7 @@ To move to a new Rocky build, update the URL pin and checksum in
 
 ## Credentials
 
-`packer-build` runs in the `proxmox` environment and splits the existing
+The `deploy` job runs in the `proxmox` environment and splits the existing
 `PROXMOX_VE_API_TOKEN` into Packer's variables inside one step. Packer has no lock file: the plugin is
 pinned to an exact version in `packer/versions.pkr.hcl`, and `packer init`
 verifies its checksum against the release.
