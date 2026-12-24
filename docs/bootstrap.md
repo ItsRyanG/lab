@@ -23,8 +23,9 @@ The script:
 - creates two users with their own roles and privilege-separated tokens (the
   exact privilege lists are in the script): `tofu-plan@pve`, read-only, and
   `tofu@pve`, read-write;
-- creates two GitHub environments, both restricted to `main`: `proxmox-plan`
-  with no reviewer, and `proxmox`, gated on you as required reviewer;
+- creates two GitHub environments restricted to `main`: `proxmox-plan`
+  with no reviewer and also usable by pull requests, and `proxmox`, gated on
+  you as required reviewer;
 - stores the endpoint and each token in its environment as secrets.
 
 Tokens never appear in your terminal or on disk. Run the script again to rotate
