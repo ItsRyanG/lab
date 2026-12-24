@@ -14,4 +14,6 @@ resource "proxmox_download_file" "debian" {
   url                = "https://cloud.debian.org/images/cloud/trixie/${local.debian_build}/debian-13-genericcloud-amd64-${local.debian_build}.qcow2"
   checksum           = "95353a3ba8480eb3560ccbb6cff82738d9d0fb066cc30fff9ce8d6978468f8cb82d5b935b8f150d3f481f33dba62be6b2236e7a79111e33569762269867a2e42"
   checksum_algorithm = "sha512"
+
+  overwrite = false # as for the Rocky image in base.tf
 }

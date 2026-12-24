@@ -21,6 +21,10 @@ resource "proxmox_download_file" "rocky" {
   url                = "https://dl.rockylinux.org/pub/rocky/${local.rocky_version}/images/x86_64/${local.rocky_file}"
   checksum           = "68eae06d402c8b19e7dca06e85bdc43a3476089afa3ee20d93d0d43cf9871e9e"
   checksum_algorithm = "sha256"
+
+  # The name and checksum pin the content. Comparing sizes against the URL on
+  # every refresh would need Sys.Modify, which the read-only plan token lacks.
+  overwrite = false
 }
 
 resource "proxmox_virtual_environment_vm" "rocky_base" {
