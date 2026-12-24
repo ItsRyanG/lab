@@ -136,6 +136,7 @@ jobs:
 
   deploy:
     needs: plan
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: k3s
     environment: proxmox
     # One deploy at a time: they share state and the Packer build address.
