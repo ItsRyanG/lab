@@ -46,6 +46,13 @@ resource "proxmox_virtual_environment_vm" "this" {
     type = "l26"
   }
 
+  dynamic "usb" {
+    for_each = var.usb_mappings
+    content {
+      mapping = usb.value
+    }
+  }
+
   # The Rocky cloud image logs to the serial console.
   serial_device {}
 

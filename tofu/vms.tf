@@ -23,4 +23,5 @@ module "vm" {
   started       = each.value.started
   start_on_boot = each.value.start_on_boot
   agent_enabled = each.value.agent_enabled
+  usb_mappings  = each.value.usb_mappings
 }
