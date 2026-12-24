@@ -60,6 +60,13 @@ variable "vms" {
     start_on_boot   = optional(bool, true)
     agent_enabled   = optional(bool, true)
     ssh_public_keys = optional(list(string))
+    ansible         = optional(bool, false)
   }))
   default = {}
+}
+
+variable "ansible_public_key" {
+  description = "CI's SSH public key, authorised only on VMs with ansible = true. Set by scripts/bootstrap-ansible.sh."
+  type        = string
+  default     = ""
 }
