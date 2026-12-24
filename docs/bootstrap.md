@@ -32,7 +32,7 @@ them, or with `PLAN_ONLY=1` to touch only the read-only one.
 
 ## 2. Push and approve
 
-A push to `main` that changes `tofu/` or `packer/` starts the
+A push to `main` that changes `tofu/`, `packer/` or `ansible/` starts the
 `pipeline` workflow. Once its checks pass, `plan` writes the OpenTofu plan to the
 run summary and `deploy` waits for your approval there before it changes
 anything. You can also start it by hand
