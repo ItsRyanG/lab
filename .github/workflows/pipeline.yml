@@ -12,7 +12,7 @@ on:
   # No path filter: main requires the "check" status on every PR.
   pull_request:
   push:
-    paths: ["tofu/**", "packer/**", ".github/workflows/pipeline.yml"]
+    paths: ["tofu/**", "packer/**", "ansible/**", ".github/workflows/pipeline.yml"]
   workflow_dispatch:
 
 permissions:
@@ -53,6 +53,16 @@ jobs:
           packer validate .
           shellcheck scripts/*.sh ../scripts/*.sh
 
+      - name: ansible
+        if: hashFiles('ansible/site.yml') != ''
+        working-directory: ansible
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH"
+          pip install -q -r requirements.txt ansible-lint==26.11.1
+          ansible-galaxy collection install -r requirements.yml
+          ansible-lint site.yml
+
   plan:
     needs: check
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -78,6 +88,7 @@ jobs:
       - name: tofu plan
         id: plan
         env:
+          TF_VAR_ansible_public_key: ${{ vars.ANSIBLE_SSH_PUBLIC_KEY }}
           PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
           PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
           PROXMOX_VE_INSECURE: "true" # self-signed certificate
@@ -123,6 +134,7 @@ jobs:
         working-directory: tofu
         env:
           APPROVED: ${{ needs.plan.outputs.hash }}
+          TF_VAR_ansible_public_key: ${{ vars.ANSIBLE_SSH_PUBLIC_KEY }}
           PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
           PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
           PROXMOX_VE_INSECURE: "true" # self-signed certificate
@@ -175,9 +187,34 @@ jobs:
       - name: tofu apply
         working-directory: tofu
         env:
+          TF_VAR_ansible_public_key: ${{ vars.ANSIBLE_SSH_PUBLIC_KEY }}
           PROXMOX_VE_ENDPOINT: ${{ secrets.PROXMOX_VE_ENDPOINT }}
           PROXMOX_VE_API_TOKEN: ${{ secrets.PROXMOX_VE_API_TOKEN }}
           PROXMOX_VE_INSECURE: "true" # self-signed certificate
         run: |
           tofu plan -input=false -out=tfplan
           tofu apply -input=false tfplan
+
+      # The runner image has neither an SSH client nor Python.
+      - name: install ansible
+        if: hashFiles('ansible/site.yml') != ''
+        working-directory: ansible
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends openssh-client python3-venv
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r requirements.txt
+          "$RUNNER_TEMP/venv/bin/ansible-galaxy" collection install -r requirements.yml
+
+      # The key is held by an agent for this step only; it is never written to disk.
+      - name: ansible-playbook
+        if: hashFiles('ansible/site.yml') != ''
+        working-directory: ansible
+        env:
+          ANSIBLE_SSH_KEY: ${{ secrets.ANSIBLE_SSH_KEY }}
+        run: |
+          eval "$(ssh-agent -s)" >/dev/null
+          trap 'ssh-agent -k >/dev/null' EXIT
+          ssh-add -q - <<<"$ANSIBLE_SSH_KEY"
+          unset ANSIBLE_SSH_KEY
+          "$RUNNER_TEMP/venv/bin/ansible-playbook" site.yml
