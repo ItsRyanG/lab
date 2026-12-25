@@ -1,0 +1,10 @@
+# Managed by Ansible (ansible/site.yml).
+[Unit]
+Description=Back up the Home Assistant configuration
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target
