@@ -1,0 +1,11 @@
+# Managed by Ansible (ansible/site.yml).
+[Unit]
+Description=Back up the Home Assistant configuration
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=BACKUP_REMOTE={{ home_assistant_backup_remote }}
+Environment="GIT_SSH_COMMAND=ssh -i /etc/homeassistant-backup/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/homeassistant-backup/known_hosts -o StrictHostKeyChecking=yes"
+ExecStart=/usr/local/bin/homeassistant-backup

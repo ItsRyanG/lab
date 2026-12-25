@@ -10,6 +10,8 @@
     home_assistant_image: >-
       ghcr.io/home-assistant/home-assistant@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
     home_assistant_config_dir: /var/lib/homeassistant
+    # Private repository the UI-made configuration is pushed to.
+    home_assistant_backup_remote: git@github.com:ItsRyanG/home-assistant-config.git
     # Networks allowed to reach the web UI.
     home_assistant_allowed_cidrs:
       - 192.168.4.0/24 # lab VMs
@@ -111,6 +113,69 @@
       until: ui.status == 200
       retries: 30
       delay: 10
+
+    - name: Install the backup tools
+      ansible.builtin.dnf:
+        name:
+          - git-core
+          - openssh-clients
+        state: present
+
+    - name: Create the backup key directory
+      ansible.builtin.file:
+        path: /etc/homeassistant-backup
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    # Generated on the VM, so the private key never leaves it.
+    - name: Generate the backup deploy key
+      ansible.builtin.command:
+        argv: [ssh-keygen, -q, -t, ed25519, -N, "", -C, home-assistant-backup,
+               -f, /etc/homeassistant-backup/id_ed25519]
+        creates: /etc/homeassistant-backup/id_ed25519
+
+    # From https://api.github.com/meta
+    - name: Pin GitHub's host key
+      ansible.builtin.copy:
+        content: |
+          github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+        dest: /etc/homeassistant-backup/known_hosts
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install the backup script
+      ansible.builtin.copy:
+        src: homeassistant-backup.sh
+        dest: /usr/local/bin/homeassistant-backup
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the backup service
+      ansible.builtin.template:
+        src: homeassistant-backup.service.j2
+        dest: /etc/systemd/system/homeassistant-backup.service
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install the backup timer
+      ansible.builtin.copy:
+        src: homeassistant-backup.timer
+        dest: /etc/systemd/system/homeassistant-backup.timer
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Run the backup on a schedule
+      ansible.builtin.systemd_service:
+        name: homeassistant-backup.timer
+        state: started
+        enabled: true
+        daemon_reload: true
 
   handlers:
     - name: Apply udev rules
